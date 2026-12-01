@@ -9,7 +9,7 @@ mod storage;
 mod vial;
 
 pub use behavior::{
-    AutoMouseLayerConfig, BehaviorConfig, CombosConfig, ForksConfig, MorsesConfig, MouseKeyConfig, OneShotConfig,
+    AutoMouseLayerConfig, BehaviorConfig, CombosConfig, ForksConfig, MorsesConfig, MouseKeyConfig,
     OneShotModifiersConfig, StickyKeyConfig, StickyKeyHoldDuration, StickyKeyProfile, StickyKeyReleaseMode, TapConfig,
 };
 #[cfg(feature = "_ble")]

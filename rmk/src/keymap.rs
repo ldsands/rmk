@@ -784,7 +784,6 @@ impl<'a> KeyMap<'a> {
 
     pub(crate) fn set_one_shot_timeout(&self, timeout: Duration) {
         let mut inner = self.inner.borrow_mut();
-        inner.behavior.one_shot.timeout = timeout;
         inner.behavior.sticky_key.default_profile.timeout = timeout;
     }
 
@@ -951,7 +950,7 @@ mod test {
     }
 
     #[test]
-    fn canonical_sticky_defaults_are_not_overwritten_by_legacy_one_shot_config() {
+    fn canonical_sticky_defaults_are_used_by_rust_configs() {
         use embassy_time::Duration;
 
         use crate::config::{BehaviorConfig, PositionalConfig, StickyKeyProfile};
@@ -959,8 +958,6 @@ mod test {
 
         let mut data = KeymapData::<1, 1, 1>::new([[[k!(A)]]]);
         let mut behavior = BehaviorConfig::default();
-        behavior.one_shot.timeout = Duration::from_secs(9);
-        behavior.one_shot_modifiers.activate_on_keypress = true;
         behavior.sticky_key.default_profile = StickyKeyProfile {
             timeout: Duration::from_secs(1),
             activate_on_keypress: false,

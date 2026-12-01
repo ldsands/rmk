@@ -26,46 +26,12 @@ fn expand_tri_layer(tri_layer: &Option<[u8; 3]>) -> proc_macro2::TokenStream {
     }
 }
 
-fn expand_one_shot(one_shot_timeout_ms: &Option<u64>) -> proc_macro2::TokenStream {
-    let default = quote! {::rmk::config::OneShotConfig::default()};
-    match one_shot_timeout_ms {
-        Some(millis) => {
-            let timeout = quote! {::embassy_time::Duration::from_millis(#millis)};
-
-            quote! {
-                ::rmk::config::OneShotConfig {
-                    timeout: #timeout,
-                }
-            }
-        }
-        None => default,
-    }
-}
-
 fn expand_one_shot_modifiers(one_shot_modifiers: &Option<OneShot>) -> proc_macro2::TokenStream {
-    let default = quote! { ::core::default::Default::default() };
-
-    match one_shot_modifiers {
-        Some(one_shot_modifier) => {
-            let activate_on_keypress = match one_shot_modifier.activate_on_keypress {
-                Some(value) => quote! { activate_on_keypress: #value, },
-                None => quote! {},
-            };
-            let quick_release = match one_shot_modifier.quick_release {
-                Some(value) => quote! { quick_release: #value, },
-                None => quote! {},
-            };
-
-            quote! {
-                ::rmk::config::OneShotModifiersConfig {
-                    #activate_on_keypress
-                    #quick_release
-                    ..Default::default()
-                }
-            }
-        }
-        None => default,
-    }
+    let quick_release = one_shot_modifiers
+        .as_ref()
+        .and_then(|config| config.quick_release)
+        .unwrap_or(false);
+    quote! { ::rmk::config::OneShotModifiersConfig { quick_release: #quick_release } }
 }
 
 fn expand_sticky_key_profile(
@@ -582,7 +548,6 @@ pub(crate) fn expand_behavior_config(behavior: &Behavior) -> proc_macro2::TokenS
         .filter(|profiles| !profiles.is_empty());
 
     let tri_layer = expand_tri_layer(&behavior.tri_layer);
-    let one_shot = expand_one_shot(&behavior.one_shot_timeout_ms);
     let one_shot_modifiers = expand_one_shot_modifiers(&behavior.one_shot_modifiers);
     let combos = expand_combos(&behavior.combos, &profiles, &sticky_profiles);
     let macros = expand_macros(&behavior.macros);
@@ -596,7 +561,6 @@ pub(crate) fn expand_behavior_config(behavior: &Behavior) -> proc_macro2::TokenS
     quote! {
         let mut behavior_config = ::rmk::config::BehaviorConfig::default();
         behavior_config.tri_layer = #tri_layer;
-        behavior_config.one_shot = #one_shot;
         behavior_config.one_shot_modifiers = #one_shot_modifiers;
         behavior_config.keyboard_macros = #macros;
         behavior_config.auto_mouse_layer = #auto_mouse_layer;

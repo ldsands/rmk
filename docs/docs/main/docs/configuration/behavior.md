@@ -114,6 +114,11 @@ VIA and Vial can represent only default-profile Sticky modifiers and Sticky laye
 
 Rynk can read and write all three Sticky action shapes and their existing numeric profile indices. Its behavior endpoint exposes only the default Sticky timeout as `oneshot_timeout_ms`; it does not edit Sticky profile definitions or the other profile fields.
 
+Rust configurations set `behavior.sticky_key.default_profile.timeout` and
+`behavior.sticky_key.default_profile.activate_on_keypress` directly. The legacy
+Rust timeout and activation fields have been removed; see the
+[Sticky Key migration](../migration/v09_v10#sticky-key-rust-configuration).
+
 Storage persists Sticky actions with the keymap. Its behavior record persists only the canonical default timeout under the compatibility name `one_shot_timeout`. Firmware configuration supplies every other default-profile field and all named profiles.
 
 ## Combo

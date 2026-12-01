@@ -19,12 +19,7 @@ pub struct BehaviorConfig {
     pub default_layer: u8,
     pub tri_layer: Option<[u8; 3]>,
     pub tap: TapConfig,
-    /// Legacy timeout state retained for configuration and host compatibility.
-    /// New Rust configurations should set [`Self::sticky_key`] instead.
-    pub one_shot: OneShotConfig,
-    /// Legacy modifier controls retained for configuration compatibility.
-    /// Runtime release policy still reads `quick_release` when the canonical
-    /// default has no explicit release mode.
+    /// Legacy quick-release control for the default Sticky modifier policy.
     pub one_shot_modifiers: OneShotModifiersConfig,
     pub combo: CombosConfig,
     pub fork: ForksConfig,
@@ -232,32 +227,11 @@ impl Default for StickyKeyConfig {
     }
 }
 
-/// Compatibility control for the default Sticky Key timeout.
-///
-/// New Rust configurations should set [`BehaviorConfig::sticky_key`] directly.
-#[derive(Clone, Copy, Debug)]
-pub struct OneShotConfig {
-    /// Legacy timeout copy used by compatibility configuration and host APIs.
-    /// Runtime Sticky policies read [`BehaviorConfig::sticky_key`] instead.
-    pub timeout: Duration,
-}
-
-impl Default for OneShotConfig {
-    fn default() -> Self {
-        Self {
-            timeout: Duration::from_secs(1),
-        }
-    }
-}
-
 /// Compatibility controls for the default Sticky modifier policy.
 ///
 /// New Rust configurations should set [`BehaviorConfig::sticky_key`] directly.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OneShotModifiersConfig {
-    /// Legacy activation copy used while generating `keyboard.toml` firmware.
-    /// Pure Rust configurations should set the default Sticky Key profile.
-    pub activate_on_keypress: bool,
     /// Selects release on the next key press when the canonical default has no
     /// explicit release mode. Otherwise, the default releases on key-up.
     pub quick_release: bool,

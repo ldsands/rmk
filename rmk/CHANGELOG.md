@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **BREAKING**: Remove the ignored Rust fields `BehaviorConfig::one_shot` and `OneShotModifiersConfig::activate_on_keypress`, and `OneShotConfig`. Set `behavior.sticky_key.default_profile.timeout` and `activate_on_keypress` instead. TOML aliases remain supported. See [Sticky Key migration](https://rmk.rs/docs/migration/v09_v10#sticky-key-rust-configuration).
+
 - Size the named Sticky Key profile table to the configured count in TOML builds, including zero. Rust-only builds retain four slots.
 
 - Make Trouble BLE roles explicit, document environment-variable memory tuning, update the nRF52832 examples to peripheral-only SDC, and derive split notification capacity from Trouble's configured packet-pool MTU.
