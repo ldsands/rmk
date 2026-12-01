@@ -37,9 +37,13 @@ fn main() {
         );
     }
 
-    let bc = config
+    let mut bc = config
         .build_constants(&feature_refs)
         .unwrap_or_else(|err| panic!("Failed to resolve build constants: {err}"));
+    // Hand-written Rust configurations have no TOML profile table to size from.
+    if toml_path.is_none() {
+        bc.max_sticky_key_profiles = 4;
+    }
     let output = generate_constants(&bc, &config);
 
     let out_dir = env::var("OUT_DIR").unwrap();

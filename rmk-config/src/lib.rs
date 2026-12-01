@@ -283,7 +283,7 @@ impl KeyboardTomlConfig {
     pub(crate) fn sticky_key_profile_capacity(&self) -> usize {
         self.rmk
             .max_sticky_key_profiles
-            .unwrap_or_else(|| DEFAULT_MAX_STICKY_KEY_PROFILES.max(self.configured_sticky_key_profile_count()))
+            .unwrap_or_else(|| self.configured_sticky_key_profile_count())
     }
 
     pub(crate) fn configured_sticky_key_profile_count(&self) -> usize {
@@ -294,8 +294,6 @@ impl KeyboardTomlConfig {
             .unwrap_or_default()
     }
 }
-
-const DEFAULT_MAX_STICKY_KEY_PROFILES: usize = 4;
 
 /// Keyboard constants configuration for performance and hardware limits
 #[serde_inline_default]

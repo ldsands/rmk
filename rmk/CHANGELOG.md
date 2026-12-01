@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Size the named Sticky Key profile table to the configured count in TOML builds, including zero. Rust-only builds retain four slots.
+
 - Make Trouble BLE roles explicit, document environment-variable memory tuning, update the nRF52832 examples to peripheral-only SDC, and derive split notification capacity from Trouble's configured packet-pool MTU.
 
 All notable changes to this project will be documented in this file.

@@ -758,6 +758,24 @@ mod tests {
     }
 
     #[test]
+    fn sticky_profile_capacity_matches_configured_need() {
+        for (toml, capacity) in [
+            ("", 0),
+            ("[behavior.sticky_key.profiles.named]\n", 1),
+            ("[rmk]\nmax_sticky_key_profiles = 0\n", 0),
+            (
+                "[rmk]\nmax_sticky_key_profiles = 8\n[behavior.sticky_key.profiles.named]\n",
+                8,
+            ),
+        ] {
+            assert_eq!(
+                parse(toml).build_constants(&[]).unwrap().max_sticky_key_profiles,
+                capacity
+            );
+        }
+    }
+
+    #[test]
     fn sticky_profile_count_preserves_the_default_profile_sentinel() {
         let mut toml = String::new();
         for index in 0..=u8::MAX {
