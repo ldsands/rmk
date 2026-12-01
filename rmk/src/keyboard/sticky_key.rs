@@ -177,6 +177,15 @@ impl StickyEntry {
         self.buffered_claim = false;
     }
 
+    fn begin_repeat(&mut self, source: KeyboardEventSource, policy: StickyKeyPolicy, pressed_at: Instant) -> bool {
+        if policy.max_repeat > 0 && self.repeat_count >= policy.max_repeat {
+            return false;
+        }
+        self.repeat_count = self.repeat_count.saturating_add(1);
+        self.begin_press(source, policy, pressed_at);
+        true
+    }
+
     fn on_physical_release(&mut self, owner: Option<KeyboardEventSource>, now: Instant) -> PhysicalRelease {
         if owner.is_some_and(|owner| owner != self.source) {
             return PhysicalRelease::Ignored;
@@ -922,12 +931,7 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
                 let entry = self.sticky_key_state.active[index]
                     .as_mut()
                     .expect("tap key index must contain an entry");
-                entry.repeat_count = entry.repeat_count.saturating_add(1);
-                if policy.max_repeat > 0 && entry.repeat_count > policy.max_repeat {
-                    deactivate = true;
-                } else {
-                    entry.begin_press(source, policy, event_time);
-                }
+                deactivate = !entry.begin_repeat(source, policy, event_time);
             } else if self
                 .sticky_key_state
                 .insert(StickyEntry::new(action, source, policy, event_time))
@@ -1114,6 +1118,27 @@ mod tests {
     where
         (): StickyKeyDispatch<MODIFIER, LAYER, TAP_KEY>,
     {
+    }
+
+    #[test]
+    fn maximum_repeat_limit_stops_at_u16_boundary() {
+        let mut repeat_policy = policy(StickyKeyReleaseMode::OTHER_KEY_RELEASE);
+        repeat_policy.max_repeat = u16::MAX;
+        let mut entry = StickyEntry::new(
+            Action::KeyWithModifier(HidKeyCode::B, ModifierCombination::LGUI),
+            direct(0),
+            repeat_policy,
+            Instant::now(),
+        );
+        entry.repeat_count = u16::MAX - 1;
+        assert!(entry.begin_repeat(direct(0), repeat_policy, Instant::now()));
+        assert_eq!(entry.repeat_count, u16::MAX);
+        assert!(!entry.begin_repeat(direct(0), repeat_policy, Instant::now()));
+        assert_eq!(entry.repeat_count, u16::MAX);
+
+        repeat_policy.max_repeat = 0;
+        assert!(entry.begin_repeat(direct(0), repeat_policy, Instant::now()));
+        assert_eq!(entry.repeat_count, u16::MAX);
     }
 
     #[test]
