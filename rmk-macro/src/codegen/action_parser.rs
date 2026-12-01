@@ -611,6 +611,19 @@ pub(crate) fn parse_key(
     parse_key_with_shapes(key, profiles, sticky_profiles).tokens
 }
 
+/// Morse entries store `Action`, so Sticky key actions cannot be represented.
+pub(crate) fn parse_morse_action(
+    key: String,
+    profiles: &Option<HashMap<String, MorseProfile>>,
+    sticky_profiles: &Option<HashMap<String, StickyKeyProfile>>,
+) -> TokenStream2 {
+    let parsed = parse_key_with_shapes(key, profiles, sticky_profiles);
+    if parsed.sticky_shapes != StickyKeyShapes::default() {
+        panic!("keyboard.toml: Sticky Keys (OSM/OSL/SK) cannot be nested inside Morse actions");
+    }
+    parsed.tokens
+}
+
 /// Parse one key and return both its generated tokens and the Sticky handler it
 /// can reach. Keeping both results here prevents capability inference from
 /// acquiring a second action grammar.

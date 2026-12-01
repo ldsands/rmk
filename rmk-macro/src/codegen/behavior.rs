@@ -11,7 +11,7 @@ use rmk_config::resolved::behavior::{
 
 use super::action_parser::{
     SetterTable, expand_profile, expand_profile_name, get_key_with_alias, parse_action, parse_key,
-    parse_name_list, sorted_profile_names, sorted_sticky_profile_names,
+    parse_morse_action, parse_name_list, sorted_profile_names, sorted_sticky_profile_names,
 };
 
 fn expand_tri_layer(tri_layer: &Option<[u8; 3]>) -> proc_macro2::TokenStream {
@@ -163,7 +163,7 @@ fn expand_morse_action_pair(
             _ => {}
         }
     }
-    let action = parse_key(action_pair.action.to_owned(), profiles, sticky_profiles);
+    let action = parse_morse_action(action_pair.action.to_owned(), profiles, sticky_profiles);
     quote! { (rmk::types::morse::MorsePattern::from_u16(#pattern), #action.to_action()) }
 }
 
@@ -345,7 +345,7 @@ fn expand_morses(
             let tap_actions_def = match &morse.tap_actions {
                 Some(tap_actions) => {
                     let actions = tap_actions.iter().map(|action| {
-                        let parsed_action = parse_key(action.clone(), profiles, sticky_profiles);
+                        let parsed_action = parse_morse_action(action.clone(), profiles, sticky_profiles);
                         quote! { #parsed_action }
                     });
                     quote! { ::rmk::heapless::Vec::from_iter([#(#actions.to_action()),*]) }
@@ -356,7 +356,7 @@ fn expand_morses(
             let hold_actions_def = match &morse.hold_actions {
                 Some(hold_actions) => {
                     let actions = hold_actions.iter().map(|action| {
-                        let parsed_action = parse_key(action.clone(), profiles, sticky_profiles);
+                        let parsed_action = parse_morse_action(action.clone(), profiles, sticky_profiles);
                         quote! { #parsed_action }
                     });
                     quote! { ::rmk::heapless::Vec::from_iter([#(#actions.to_action()),*]) }
@@ -372,10 +372,10 @@ fn expand_morses(
                 )
             }
         } else {
-            let tap = parse_key(morse.tap.clone().unwrap_or_else(|| "No".to_string()), profiles, sticky_profiles);
-            let hold = parse_key(morse.hold.clone().unwrap_or_else(|| "No".to_string()), profiles, sticky_profiles);
-            let hold_after_tap = parse_key(morse.hold_after_tap.clone().unwrap_or_else(|| "No".to_string()), profiles, sticky_profiles);
-            let double_tap = parse_key(morse.double_tap.clone().unwrap_or_else(|| "No".to_string()), profiles, sticky_profiles);
+            let tap = parse_morse_action(morse.tap.clone().unwrap_or_else(|| "No".to_string()), profiles, sticky_profiles);
+            let hold = parse_morse_action(morse.hold.clone().unwrap_or_else(|| "No".to_string()), profiles, sticky_profiles);
+            let hold_after_tap = parse_morse_action(morse.hold_after_tap.clone().unwrap_or_else(|| "No".to_string()), profiles, sticky_profiles);
+            let double_tap = parse_morse_action(morse.double_tap.clone().unwrap_or_else(|| "No".to_string()), profiles, sticky_profiles);
 
             quote! {
                 ::rmk::types::morse::Morse::new_from_vial(
@@ -610,6 +610,44 @@ pub(crate) fn expand_behavior_config(behavior: &Behavior) -> proc_macro2::TokenS
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(feature = "_simulator")]
+    fn morse_slots_reject_sticky_key_actions() {
+        for action in ["OSM(LShift)", "OSL(1)", "SK(LCtrl)"] {
+            for slot in [
+                "tap",
+                "hold",
+                "hold_after_tap",
+                "double_tap",
+                "tap_actions",
+                "hold_actions",
+                "morse_actions",
+            ] {
+                let field = match slot {
+                    "tap_actions" | "hold_actions" => format!("{slot} = [\"{action}\"]"),
+                    "morse_actions" => {
+                        format!("{slot} = [{{ pattern = \".\", action = \"{action}\" }}]")
+                    }
+                    _ => format!("{slot} = \"{action}\""),
+                };
+                let config: rmk_config::KeyboardTomlConfig =
+                    toml::from_str(&format!("[[behavior.morse.morses]]\n{field}\n")).unwrap();
+                let behavior = config.behavior().unwrap();
+                let error = std::panic::catch_unwind(|| expand_morse(&behavior.morse, &None))
+                    .expect_err("Sticky Morse actions must fail during macro expansion");
+                let message = error
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| error.downcast_ref::<&str>().copied())
+                    .unwrap();
+                assert!(
+                    message.contains("cannot be nested inside Morse actions"),
+                    "{slot}: {message}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn sticky_key_profile_inherits_and_overrides_keyup_hold_release() {
