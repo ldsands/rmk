@@ -37,6 +37,7 @@ pub struct BuildConstants {
     pub max_forks: usize,
     pub max_morses: usize,
     pub max_morse_profiles: usize,
+    pub max_sticky_key_profiles: usize,
     pub max_patterns_per_key: usize,
     pub max_macros: usize,
     pub macro_space_size: usize,
@@ -291,6 +292,18 @@ impl crate::KeyboardTomlConfig {
                 protocol_limits::MAX_MACRO_SPACE_SIZE
             ));
         }
+        let max_sticky_key_profiles = self.sticky_key_profile_capacity();
+        let sticky_key_profile_count = self.configured_sticky_key_profile_count();
+        if sticky_key_profile_count > u8::MAX as usize {
+            return Err(format!(
+                "behavior.sticky_key.profiles defines {sticky_key_profile_count} profiles, but at most 255 named profiles are supported"
+            ));
+        }
+        if sticky_key_profile_count > max_sticky_key_profiles {
+            return Err(format!(
+                "behavior.sticky_key.profiles defines {sticky_key_profile_count} profiles, but `[rmk] max_sticky_key_profiles` is {max_sticky_key_profiles}. Raise it in keyboard.toml"
+            ));
+        }
         let max_auto_mouse_layers = rmk
             .max_auto_mouse_layers
             .unwrap_or(crate::resolved::behavior::DEFAULT_MAX_AUTO_MOUSE_LAYERS);
@@ -328,6 +341,7 @@ impl crate::KeyboardTomlConfig {
             max_forks: rmk.max_forks,
             max_morses: rmk.max_morses,
             max_morse_profiles: rmk.max_morse_profiles,
+            max_sticky_key_profiles,
             max_patterns_per_key: rmk.max_patterns_per_key,
             max_macros: rmk.max_macros,
             macro_space_size: rmk.macro_space_size,
@@ -724,6 +738,37 @@ mod tests {
     fn auto_mouse_layer_within_capacity_is_accepted() {
         let toml = "[rmk]\nmax_auto_mouse_layers = 1\n\n[[behavior.auto_mouse_layer]]\ntarget_layer = 1\nextra_mouse_keys = [\"LCtrl\"]\n";
         assert!(parse(toml).build_constants(&[]).is_ok());
+    }
+
+    #[test]
+    fn sticky_profile_capacity_is_derived_and_validated() {
+        let derived = parse(
+            "[behavior.sticky_key.profiles.one]\n[behavior.sticky_key.profiles.two]\n[behavior.sticky_key.profiles.three]\n[behavior.sticky_key.profiles.four]\n[behavior.sticky_key.profiles.five]\n",
+        )
+        .build_constants(&[])
+        .unwrap();
+        assert_eq!(derived.max_sticky_key_profiles, 5);
+
+        let too_small = "[rmk]\nmax_sticky_key_profiles = 0\n\n[behavior.sticky_key.profiles.named]\n";
+        let err = match parse(too_small).build_constants(&[]) {
+            Ok(_) => panic!("expected sticky profile capacity validation failure"),
+            Err(err) => err,
+        };
+        assert!(err.contains("max_sticky_key_profiles"));
+    }
+
+    #[test]
+    fn sticky_profile_count_preserves_the_default_profile_sentinel() {
+        let mut toml = String::new();
+        for index in 0..=u8::MAX {
+            toml.push_str(&format!("[behavior.sticky_key.profiles.profile_{index}]\n"));
+        }
+
+        let err = match parse(&toml).build_constants(&[]) {
+            Ok(_) => panic!("expected sticky profile count validation failure"),
+            Err(err) => err,
+        };
+        assert!(err.contains("at most 255 named profiles"));
     }
 
     #[test]
