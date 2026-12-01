@@ -50,8 +50,6 @@ struct StickyEntry {
     /// physical producer is down and no wakeup is needed.
     timing_marker: Option<Instant>,
     buffered_claim: bool,
-    /// Action-local state that cannot be derived from the held `Action`.
-    effect_state: StickyEffectState,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,12 +70,6 @@ impl StickyEntry {
             repeat_count: 1,
             timing_marker,
             buffered_claim: false,
-            effect_state: match action {
-                Action::Modifier(modifiers) => {
-                    StickyEffectState::Modifier(StickyModifierEffect::new(modifiers, source))
-                }
-                _ => StickyEffectState::ActionOnly,
-            },
         }
     }
 
@@ -109,49 +101,33 @@ impl StickyEntry {
 
     fn add_modifier_producer(
         &mut self,
+        effect: &mut StickyModifierEffect,
         modifiers: ModifierCombination,
         source: KeyboardEventSource,
     ) -> ModifierProducerInsert {
-        let inserted = self.modifier_effect_mut().begin_press(modifiers, source);
+        let inserted = effect.begin_press(modifiers, source);
         if inserted == ModifierProducerInsert::Added {
-            let Action::Modifier(current) = self.action else {
-                unreachable!("modifier entry must contain a modifier action");
-            };
-            self.action = Action::Modifier(current | modifiers);
+            self.action = Action::Modifier(self.modifiers() | modifiers);
         }
         inserted
     }
 
     fn on_exact_modifier_release(
         &mut self,
+        effect: &mut StickyModifierEffect,
         modifiers: ModifierCombination,
         source: KeyboardEventSource,
     ) -> ModifierProducerRelease {
-        let Action::Modifier(old_effective) = self.action else {
-            unreachable!("modifier entry must contain a modifier action");
-        };
-        let release = self
-            .modifier_effect_mut()
-            .on_exact_release(modifiers, source, old_effective);
+        let release = effect.on_exact_release(modifiers, source, self.modifiers());
         if let ModifierProducerRelease::Released { new_effective, .. } = release {
             self.action = Action::Modifier(new_effective);
         }
         release
     }
 
-    fn retain_modifier(&mut self, modifiers: ModifierCombination) {
-        self.modifier_effect_mut().retain(modifiers);
-        let Action::Modifier(current) = self.action else {
-            unreachable!("modifier entry must contain a modifier action");
-        };
-        self.action = Action::Modifier(current | modifiers);
-    }
-
-    fn modifier_effect_mut(&mut self) -> &mut StickyModifierEffect {
-        match &mut self.effect_state {
-            StickyEffectState::Modifier(effect) => effect,
-            StickyEffectState::ActionOnly => unreachable!("modifier action must own modifier effect state"),
-        }
+    fn retain_modifier(&mut self, effect: &mut StickyModifierEffect, modifiers: ModifierCombination) {
+        effect.retain(modifiers);
+        self.action = Action::Modifier(self.modifiers() | modifiers);
     }
 
     fn deadline(&self) -> Option<Instant> {
@@ -333,7 +309,7 @@ enum ModifierProducerRelease {
 /// Producer identities keep late or rejected releases from removing another
 /// owner with the same modifier mask. Combo slots provide a stable identity
 /// even when different constituent positions trigger press and release.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct StickyModifierEffect {
     producers: [Option<ModifierProducer>; MAX_STICKY_MODIFIER_PRODUCERS],
     retained: ModifierCombination,
@@ -403,14 +379,6 @@ impl StickyModifierEffect {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-enum StickyEffectState {
-    /// Layer and tap-key effects need no state beyond the held `Action`.
-    ActionOnly,
-    /// Modifier effects additionally track physical and retained ownership.
-    Modifier(StickyModifierEffect),
-}
-
 #[derive(Clone, Copy, Debug, Default)]
 struct StickyKeyUpdate {
     modifier_consumed: bool,
@@ -430,6 +398,7 @@ pub(crate) enum StickyKeyPostAction {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct StickyKeyState {
     active: [Option<StickyEntry>; MAX_ACTIVE_STICKY_KEYS],
+    modifier_effect: StickyModifierEffect,
 }
 
 impl StickyKeyState {
@@ -455,6 +424,9 @@ impl StickyKeyState {
         let Some(index) = self.active.iter().position(Option::is_none) else {
             return Err(entry);
         };
+        if let Action::Modifier(modifiers) = entry.action {
+            self.modifier_effect = StickyModifierEffect::new(modifiers, entry.source);
+        }
         self.active[index] = Some(entry);
         Ok(index)
     }
@@ -757,7 +729,7 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
                 let insertion = self.sticky_key_state.active[index]
                     .as_mut()
                     .expect("modifier index must contain an entry")
-                    .add_modifier_producer(modifiers, producer_source);
+                    .add_modifier_producer(&mut self.sticky_key_state.modifier_effect, modifiers, producer_source);
                 if insertion == ModifierProducerInsert::Full {
                     return;
                 }
@@ -791,7 +763,11 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
                     let entry = self.sticky_key_state.active[index]
                         .as_mut()
                         .expect("modifier index must contain an entry");
-                    entry.on_exact_modifier_release(modifiers, producer_source)
+                    entry.on_exact_modifier_release(
+                        &mut self.sticky_key_state.modifier_effect,
+                        modifiers,
+                        producer_source,
+                    )
                 };
                 self.finish_modifier_producer_release(index, transition, event_time)
                     .await;
@@ -826,7 +802,7 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
                     .expect("modifier index must contain an entry");
                 match entry.on_physical_release(None, event_time) {
                     PhysicalRelease::Latched => {
-                        entry.retain_modifier(removed.modifiers);
+                        entry.retain_modifier(&mut self.sticky_key_state.modifier_effect, removed.modifiers);
                         final_effective = entry.modifiers();
                     }
                     PhysicalRelease::Released => release_entry = true,
@@ -836,7 +812,7 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
         }
 
         if release_entry {
-            self.remove_sticky_modifier_entry(index);
+            self.sticky_key_state.active[index] = None;
             final_effective = ModifierCombination::new();
         }
         let current_non_sticky = self
@@ -1099,9 +1075,6 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
         };
         match entry.action {
             Action::Modifier(modifiers) => {
-                let StickyEffectState::Modifier(_) = entry.effect_state else {
-                    unreachable!("modifier action must own modifier effect state");
-                };
                 let current_non_sticky = self
                     .resolve_modifier_breakdown(self.last_modifier_report.pressed_intent)
                     .non_sticky;
@@ -1130,15 +1103,6 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
             }
             _ => unreachable!("unsupported action cannot enter Sticky Key state"),
         }
-    }
-
-    fn remove_sticky_modifier_entry(&mut self, index: usize) {
-        let Some(entry) = self.sticky_key_state.active[index].take() else {
-            return;
-        };
-        let StickyEffectState::Modifier(_) = entry.effect_state else {
-            unreachable!("modifier index must contain a modifier entry");
-        };
     }
 }
 
@@ -1204,11 +1168,12 @@ mod tests {
             policy(StickyKeyReleaseMode::OTHER_KEY_RELEASE),
             pressed_at,
         );
-        latch.add_modifier_producer(ModifierCombination::LSHIFT, direct(1));
+        let mut latch_effect = StickyModifierEffect::new(latch.modifiers(), latch.source);
+        latch.add_modifier_producer(&mut latch_effect, ModifierCombination::LSHIFT, direct(1));
         latch.begin_modifier_press(direct(1), policy(StickyKeyReleaseMode::OTHER_KEY_RELEASE), pressed_at);
 
         assert_eq!(
-            latch.on_exact_modifier_release(ModifierCombination::LCTRL, direct(0)),
+            latch.on_exact_modifier_release(&mut latch_effect, ModifierCombination::LCTRL, direct(0)),
             ModifierProducerRelease::Released {
                 removed: ModifierProducer {
                     source: direct(0),
@@ -1220,7 +1185,7 @@ mod tests {
             }
         );
         assert_eq!(latch.phase, StickyPhase::PressDeadlineInactive);
-        let final_release = latch.on_exact_modifier_release(ModifierCombination::LSHIFT, direct(1));
+        let final_release = latch.on_exact_modifier_release(&mut latch_effect, ModifierCombination::LSHIFT, direct(1));
         assert!(matches!(
             final_release,
             ModifierProducerRelease::Released {
@@ -1233,7 +1198,7 @@ mod tests {
             latch.on_physical_release(None, Instant::now()),
             PhysicalRelease::Latched
         );
-        latch.retain_modifier(ModifierCombination::LSHIFT);
+        latch.retain_modifier(&mut latch_effect, ModifierCombination::LSHIFT);
         assert_eq!(latch.phase, StickyPhase::Latched);
         assert_eq!(latch.modifiers(), ModifierCombination::LSHIFT);
     }
@@ -1247,19 +1212,20 @@ mod tests {
             policy(StickyKeyReleaseMode::OTHER_KEY_RELEASE),
             pressed_at,
         );
-        latch.add_modifier_producer(ModifierCombination::LSHIFT, direct(1));
+        let mut latch_effect = StickyModifierEffect::new(latch.modifiers(), latch.source);
+        latch.add_modifier_producer(&mut latch_effect, ModifierCombination::LSHIFT, direct(1));
         latch.begin_modifier_press(direct(1), policy(StickyKeyReleaseMode::OTHER_KEY_RELEASE), pressed_at);
         latch.mark_foreign_key();
 
         assert!(matches!(
-            latch.on_exact_modifier_release(ModifierCombination::LCTRL, direct(0)),
+            latch.on_exact_modifier_release(&mut latch_effect, ModifierCombination::LCTRL, direct(0)),
             ModifierProducerRelease::Released {
                 producers_remain: true,
                 ..
             }
         ));
         assert!(matches!(
-            latch.on_exact_modifier_release(ModifierCombination::LSHIFT, direct(1)),
+            latch.on_exact_modifier_release(&mut latch_effect, ModifierCombination::LSHIFT, direct(1)),
             ModifierProducerRelease::Released {
                 producers_remain: false,
                 ..
@@ -1369,18 +1335,19 @@ mod tests {
         let second_press = first_press + Duration::from_millis(250);
         let release_time = first_press + Duration::from_millis(400);
         let mut latch = modifier_entry(ModifierCombination::LCTRL, direct(0), hold_policy, first_press);
-        latch.add_modifier_producer(ModifierCombination::LSHIFT, direct(1));
+        let mut latch_effect = StickyModifierEffect::new(latch.modifiers(), latch.source);
+        latch.add_modifier_producer(&mut latch_effect, ModifierCombination::LSHIFT, direct(1));
         latch.begin_modifier_press(direct(1), hold_policy, second_press);
 
         assert!(matches!(
-            latch.on_exact_modifier_release(ModifierCombination::LSHIFT, direct(1)),
+            latch.on_exact_modifier_release(&mut latch_effect, ModifierCombination::LSHIFT, direct(1)),
             ModifierProducerRelease::Released {
                 producers_remain: true,
                 ..
             }
         ));
         assert!(matches!(
-            latch.on_exact_modifier_release(ModifierCombination::LCTRL, direct(0)),
+            latch.on_exact_modifier_release(&mut latch_effect, ModifierCombination::LCTRL, direct(0)),
             ModifierProducerRelease::Released {
                 producers_remain: false,
                 ..
@@ -1389,17 +1356,26 @@ mod tests {
         assert_eq!(latch.on_physical_release(None, release_time), PhysicalRelease::Released);
 
         let mut reverse_release = modifier_entry(ModifierCombination::LCTRL, direct(0), hold_policy, first_press);
-        reverse_release.add_modifier_producer(ModifierCombination::LSHIFT, direct(1));
+        let mut reverse_release_effect = StickyModifierEffect::new(reverse_release.modifiers(), reverse_release.source);
+        reverse_release.add_modifier_producer(&mut reverse_release_effect, ModifierCombination::LSHIFT, direct(1));
         reverse_release.begin_modifier_press(direct(1), hold_policy, second_press);
         assert!(matches!(
-            reverse_release.on_exact_modifier_release(ModifierCombination::LCTRL, direct(0)),
+            reverse_release.on_exact_modifier_release(
+                &mut reverse_release_effect,
+                ModifierCombination::LCTRL,
+                direct(0)
+            ),
             ModifierProducerRelease::Released {
                 producers_remain: true,
                 ..
             }
         ));
         assert!(matches!(
-            reverse_release.on_exact_modifier_release(ModifierCombination::LSHIFT, direct(1)),
+            reverse_release.on_exact_modifier_release(
+                &mut reverse_release_effect,
+                ModifierCombination::LSHIFT,
+                direct(1)
+            ),
             ModifierProducerRelease::Released {
                 producers_remain: false,
                 ..
@@ -1419,7 +1395,8 @@ mod tests {
         latest_policy.release_after_hold = StickyKeyHoldDuration::from_duration(Duration::from_millis(500));
         let first_press = Instant::now();
         let mut latch = modifier_entry(ModifierCombination::LCTRL, direct(0), first_policy, first_press);
-        latch.add_modifier_producer(ModifierCombination::LSHIFT, direct(1));
+        let mut latch_effect = StickyModifierEffect::new(latch.modifiers(), latch.source);
+        latch.add_modifier_producer(&mut latch_effect, ModifierCombination::LSHIFT, direct(1));
         latch.begin_modifier_press(direct(1), latest_policy, first_press + Duration::from_millis(250));
 
         assert_eq!(
@@ -1428,11 +1405,12 @@ mod tests {
         );
 
         let mut timeout_first = modifier_entry(ModifierCombination::LCTRL, direct(0), first_policy, first_press);
+        let mut timeout_first_effect = StickyModifierEffect::new(timeout_first.modifiers(), timeout_first.source);
         assert_eq!(
             timeout_first.deadline_disposition(first_press + Duration::from_millis(300)),
             DeadlineDisposition::Deferred
         );
-        timeout_first.add_modifier_producer(ModifierCombination::LSHIFT, direct(1));
+        timeout_first.add_modifier_producer(&mut timeout_first_effect, ModifierCombination::LSHIFT, direct(1));
         timeout_first.begin_modifier_press(direct(1), latest_policy, first_press + Duration::from_millis(400));
         assert_eq!(
             timeout_first.on_physical_release(None, first_press + Duration::from_millis(450)),
@@ -1451,13 +1429,19 @@ mod tests {
         for poll_first in [false, true] {
             let mut disabled_then_enabled =
                 modifier_entry(ModifierCombination::LCTRL, direct(0), disabled_policy, first_press);
+            let mut disabled_then_enabled_effect =
+                StickyModifierEffect::new(disabled_then_enabled.modifiers(), disabled_then_enabled.source);
             if poll_first {
                 assert_eq!(
                     disabled_then_enabled.deadline_disposition(first_press + Duration::from_millis(300)),
                     DeadlineDisposition::Pending
                 );
             }
-            disabled_then_enabled.add_modifier_producer(ModifierCombination::LSHIFT, direct(1));
+            disabled_then_enabled.add_modifier_producer(
+                &mut disabled_then_enabled_effect,
+                ModifierCombination::LSHIFT,
+                direct(1),
+            );
             disabled_then_enabled.begin_modifier_press(
                 direct(1),
                 enabled_policy,
@@ -1470,13 +1454,19 @@ mod tests {
 
             let mut enabled_then_disabled =
                 modifier_entry(ModifierCombination::LCTRL, direct(0), enabled_policy, first_press);
+            let mut enabled_then_disabled_effect =
+                StickyModifierEffect::new(enabled_then_disabled.modifiers(), enabled_then_disabled.source);
             if poll_first {
                 assert_eq!(
                     enabled_then_disabled.deadline_disposition(first_press + Duration::from_millis(500)),
                     DeadlineDisposition::Deferred
                 );
             }
-            enabled_then_disabled.add_modifier_producer(ModifierCombination::LSHIFT, direct(1));
+            enabled_then_disabled.add_modifier_producer(
+                &mut enabled_then_disabled_effect,
+                ModifierCombination::LSHIFT,
+                direct(1),
+            );
             enabled_then_disabled.begin_modifier_press(
                 direct(1),
                 disabled_policy,
