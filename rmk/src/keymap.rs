@@ -950,7 +950,7 @@ mod test {
     }
 
     #[test]
-    fn canonical_sticky_defaults_are_used_by_rust_configs() {
+    fn rust_sticky_default_profile_overrides_are_used_by_runtime_policy() {
         use embassy_time::Duration;
 
         use crate::config::{BehaviorConfig, PositionalConfig, StickyKeyProfile};
@@ -959,16 +959,16 @@ mod test {
         let mut data = KeymapData::<1, 1, 1>::new([[[k!(A)]]]);
         let mut behavior = BehaviorConfig::default();
         behavior.sticky_key.default_profile = StickyKeyProfile {
-            timeout: Duration::from_secs(1),
-            activate_on_keypress: false,
+            timeout: Duration::from_secs(7),
+            activate_on_keypress: true,
             ..Default::default()
         };
         let positional = PositionalConfig::<1, 1>::default();
         let keymap = KeyMap::build(&mut data, &mut behavior, &positional);
 
         let policy = keymap.sticky_key_profile(u8::MAX, StickyKeyShape::PureMod);
-        assert_eq!(policy.timeout, Duration::from_secs(1));
-        assert!(!policy.activate_on_keypress);
+        assert_eq!(policy.timeout, Duration::from_secs(7));
+        assert!(policy.activate_on_keypress);
     }
 
     #[test]
