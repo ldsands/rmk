@@ -401,6 +401,7 @@ pub(crate) enum StickyKeyPostAction {
     Release,
 }
 
+#[must_use]
 enum StickyEffect {
     None,
     Report(LastKeyboardModifierReport),
@@ -902,7 +903,9 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
                         .begin_press(source, policy, event_time);
                     return StickyEffect::None;
                 }
-                self.release_sticky_entry_effect(index);
+                let previous_layer = previous.layer().expect("layer index must contain a layer action");
+                self.sticky_key_state.take(index);
+                self.keymap.deactivate_layer_if_active(previous_layer);
             }
             if self
                 .sticky_key_state
