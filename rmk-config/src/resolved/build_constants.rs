@@ -292,7 +292,7 @@ impl crate::KeyboardTomlConfig {
                 protocol_limits::MAX_MACRO_SPACE_SIZE
             ));
         }
-        let max_sticky_key_profiles = self.sticky_key_profile_capacity();
+        let max_sticky_key_profiles = rmk.max_sticky_key_profiles;
         let sticky_key_profile_count = self.configured_sticky_key_profile_count();
         if sticky_key_profile_count > u8::MAX as usize {
             return Err(format!(
@@ -741,13 +741,15 @@ mod tests {
     }
 
     #[test]
-    fn sticky_profile_capacity_is_derived_and_validated() {
-        let derived = parse(
+    fn sticky_profile_capacity_overflow_is_rejected() {
+        let too_many = parse(
             "[behavior.sticky_key.profiles.one]\n[behavior.sticky_key.profiles.two]\n[behavior.sticky_key.profiles.three]\n[behavior.sticky_key.profiles.four]\n[behavior.sticky_key.profiles.five]\n",
         )
         .build_constants(&[])
+        .err()
         .unwrap();
-        assert_eq!(derived.max_sticky_key_profiles, 5);
+        assert!(too_many.contains("max_sticky_key_profiles"));
+        assert!(too_many.contains("is 4"));
 
         let too_small = "[rmk]\nmax_sticky_key_profiles = 0\n\n[behavior.sticky_key.profiles.named]\n";
         let err = match parse(too_small).build_constants(&[]) {
@@ -758,10 +760,11 @@ mod tests {
     }
 
     #[test]
-    fn sticky_profile_capacity_matches_configured_need() {
+    fn sticky_profile_capacity_uses_default_and_explicit_overrides() {
         for (toml, capacity) in [
-            ("", 0),
-            ("[behavior.sticky_key.profiles.named]\n", 1),
+            ("", 4),
+            ("[rmk]\nmax_combos = 3\n", 4),
+            ("[behavior.sticky_key.profiles.named]\n", 4),
             ("[rmk]\nmax_sticky_key_profiles = 0\n", 0),
             (
                 "[rmk]\nmax_sticky_key_profiles = 8\n[behavior.sticky_key.profiles.named]\n",

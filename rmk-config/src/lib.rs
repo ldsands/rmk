@@ -280,12 +280,6 @@ impl KeyboardTomlConfig {
         }
     }
 
-    pub(crate) fn sticky_key_profile_capacity(&self) -> usize {
-        self.rmk
-            .max_sticky_key_profiles
-            .unwrap_or_else(|| self.configured_sticky_key_profile_count())
-    }
-
     pub(crate) fn configured_sticky_key_profile_count(&self) -> usize {
         self.behavior
             .as_ref()
@@ -294,6 +288,8 @@ impl KeyboardTomlConfig {
             .unwrap_or_default()
     }
 }
+
+const DEFAULT_MAX_STICKY_KEY_PROFILES: usize = 4;
 
 /// Keyboard constants configuration for performance and hardware limits
 #[serde_inline_default]
@@ -329,8 +325,9 @@ pub(crate) struct RmkConstantsConfig {
     #[serde(deserialize_with = "check_max_morse_profiles")]
     pub max_morse_profiles: usize,
     /// Capacity of the named Sticky Key profile table (maximum 255).
-    #[serde(default, deserialize_with = "check_max_sticky_key_profiles")]
-    pub max_sticky_key_profiles: Option<usize>,
+    #[serde_inline_default(DEFAULT_MAX_STICKY_KEY_PROFILES)]
+    #[serde(deserialize_with = "check_max_sticky_key_profiles")]
+    pub max_sticky_key_profiles: usize,
     /// Maximum number of patterns a morse key can handle
     #[serde_inline_default(8)]
     #[serde(deserialize_with = "check_max_patterns_per_key")]
@@ -447,15 +444,14 @@ where
     Ok(value)
 }
 
-fn check_max_sticky_key_profiles<'de, D>(deserializer: D) -> Result<Option<usize>, D::Error>
+fn check_max_sticky_key_profiles<'de, D>(deserializer: D) -> Result<usize, D::Error>
 where
     D: de::Deserializer<'de>,
 {
-    let value = Option::<usize>::deserialize(deserializer)?;
-    if value.is_some_and(|value| value > u8::MAX as usize) {
+    let value = usize::deserialize(deserializer)?;
+    if value > u8::MAX as usize {
         return Err(de::Error::custom(format!(
-            "max_sticky_key_profiles must be between 0 and 255, got {}",
-            value.unwrap()
+            "max_sticky_key_profiles must be between 0 and 255, got {value}"
         )));
     }
     Ok(value)
@@ -499,7 +495,7 @@ impl Default for RmkConstantsConfig {
             max_forks: 8,
             max_morses: 8,
             max_morse_profiles: 16,
-            max_sticky_key_profiles: None,
+            max_sticky_key_profiles: DEFAULT_MAX_STICKY_KEY_PROFILES,
             max_patterns_per_key: 8,
             max_macros: 32,
             macro_space_size: 256,
