@@ -90,7 +90,7 @@ Combo and Morse decisions can delay resolution of the consuming key. Sticky time
 
 ### Composition
 
-Sticky modifiers combine. Different physical keys and combo outputs retain separate identities even when they produce overlapping modifier masks. A Sticky modifier and one Sticky layer may coexist.
+Sticky modifiers combine while their latches are pending. A Sticky modifier pressed while a key that already used the previous modifier latch is still down starts a new latch instead of combining with the spent one. Different physical keys and combo outputs retain separate identities even when they produce overlapping modifier masks. A Sticky modifier and one Sticky layer may coexist.
 
 Pressing the same Sticky layer again refreshes it. Pressing a different Sticky layer releases and replaces the old layer. Sticky layers use RMK's normal boolean layer state, so the latest activation or deactivation command controls a layer shared with another action.
 
