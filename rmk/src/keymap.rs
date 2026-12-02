@@ -4,15 +4,14 @@ use embassy_time::Duration;
 use rmk_types::action::{EncoderAction, KeyAction, TouchAction, TouchGesture};
 use rmk_types::fork::Fork;
 use rmk_types::morse::{Morse, MorseProfile};
+use rmk_types::sticky_key::StickyKeyReleaseMode;
 #[cfg(all(feature = "storage", feature = "host"))]
 use {
     crate::{boot::reboot_keyboard, storage::Storage},
     embedded_storage_async::nor_flash::NorFlash,
 };
 
-use crate::config::{
-    BehaviorConfig, Hand, MouseKeyConfig, PositionalConfig, StickyKeyHoldDuration, StickyKeyReleaseMode,
-};
+use crate::config::{BehaviorConfig, Hand, MouseKeyConfig, PositionalConfig, StickyKeyHoldDuration};
 use crate::event::{KeyboardEvent, KeyboardEventSource, LayerChangeEvent, publish_event};
 use crate::input_device::rotary_encoder::Direction;
 use crate::keyboard::combo::Combo;
@@ -1010,8 +1009,9 @@ mod test {
         use core::mem::size_of;
 
         use embassy_time::Duration;
+        use rmk_types::sticky_key::StickyKeyReleaseMode;
 
-        use crate::config::{StickyKeyHoldDuration, StickyKeyReleaseMode};
+        use crate::config::StickyKeyHoldDuration;
         use crate::keymap::StickyKeyPolicy;
 
         type OptionBasedPolicy = (Duration, bool, Option<Duration>, u16, StickyKeyReleaseMode);

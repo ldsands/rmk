@@ -10,10 +10,10 @@ use embassy_time::{Duration, Instant};
 use rmk_types::action::Action;
 use rmk_types::keycode::{HidKeyCode, KeyCode};
 use rmk_types::modifier::ModifierCombination;
+use rmk_types::sticky_key::StickyKeyReleaseMode;
 
 #[cfg(test)]
 use crate::config::StickyKeyHoldDuration;
-use crate::config::StickyKeyReleaseMode;
 use crate::event::{KeyboardEvent, KeyboardEventSource};
 use crate::keyboard::Keyboard;
 use crate::keymap::{StickyKeyPolicy, StickyKeyShape};
