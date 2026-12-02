@@ -48,7 +48,7 @@ fn expand_sticky_key_profile(
         .or(fallback.release_after_hold_ms)
     {
         Some(duration) => {
-            quote! { ::rmk::config::StickyKeyHoldDuration::from_duration(::embassy_time::Duration::from_millis(#duration)) }
+            quote! { ::rmk::config::StickyKeyHoldDuration::from_duration(::rmk::embassy_time::Duration::from_millis(#duration)) }
         }
         None => quote! { ::rmk::config::StickyKeyHoldDuration::DISABLED },
     };
@@ -62,7 +62,7 @@ fn expand_sticky_key_profile(
     };
     quote! {
         ::rmk::config::StickyKeyProfile {
-            timeout: ::embassy_time::Duration::from_millis(#timeout),
+            timeout: ::rmk::embassy_time::Duration::from_millis(#timeout),
             activate_on_keypress: #activate_on_keypress,
             release_after_hold: #release_after_hold,
             max_repeat: #max_repeat,
