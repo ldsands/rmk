@@ -779,6 +779,13 @@ mod tests {
     }
 
     #[test]
+    fn explicit_sticky_profile_capacity_accepts_more_than_the_default() {
+        let toml = "[rmk]\nmax_sticky_key_profiles = 5\n[behavior.sticky_key.profiles.one]\n[behavior.sticky_key.profiles.two]\n[behavior.sticky_key.profiles.three]\n[behavior.sticky_key.profiles.four]\n[behavior.sticky_key.profiles.five]\n";
+        let constants = parse(toml).build_constants(&[]).unwrap();
+        assert_eq!(constants.max_sticky_key_profiles, 5);
+    }
+
+    #[test]
     fn sticky_profile_count_preserves_the_default_profile_sentinel() {
         let mut toml = String::new();
         for index in 0..=u8::MAX {
