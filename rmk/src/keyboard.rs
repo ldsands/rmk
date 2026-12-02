@@ -1905,26 +1905,6 @@ impl<'a, const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP
         };
     }
 
-    /// Drop Sticky modifiers that just lost their last owner from the host,
-    /// leaving every other modifier in the last report unchanged.
-    pub(crate) async fn send_sticky_modifier_live_release(
-        &mut self,
-        old_effective: ModifierCombination,
-        final_effective: ModifierCombination,
-        current_non_sticky: ModifierCombination,
-    ) {
-        let removed_effective = old_effective & !final_effective;
-        let removed_from_host = removed_effective & self.last_modifier_report.sticky_contributed & !current_non_sticky;
-        if removed_from_host.into_bits() == 0 {
-            return;
-        }
-
-        let modifiers = self.last_modifier_report.modifiers & !removed_from_host;
-        self.send_keyboard_report(modifiers).await;
-        self.last_modifier_report.modifiers = modifiers;
-        self.last_modifier_report.sticky_contributed &= !removed_effective;
-    }
-
     /// Send the keyboard report for the held keycodes with exactly `modifiers`.
     ///
     /// Multiple slots can hold the same HID usage, but the host only tracks
