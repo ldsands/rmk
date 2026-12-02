@@ -98,7 +98,11 @@ A Sticky tap key releases an active Sticky modifier and layer. Pressing a Sticky
 
 Only a key pressed after a Sticky key turns it into a normal held key. A key that was already down when the Sticky key was pressed can be released without changing it.
 
-Releasing a physically held Sticky modifier immediately removes only the bits owned by that producer. Other held Sticky modifiers, ordinary modifiers, Caps Word Shift, `WM` or `SHIFTED` modifiers, layers, and held keys remain active. If another physical key is still down when the final Sticky modifier producer is released, that modifier entry ends instead of becoming a new latch. For accumulated modifiers, `release_after_hold` starts at the first producer press, while the most recently accepted producer supplies the active profile.
+While a Sticky modifier acts as a held modifier, releasing a producer immediately removes only the bits it owns. Other held Sticky modifiers, ordinary modifiers, Caps Word Shift, `WM` or `SHIFTED` modifiers, layers, and held keys remain active.
+
+If no foreign press was dispatched after the Sticky press and the hold-release threshold has not been reached, releasing the final producer arms a latch, even while an older key is held. When another key holds a keyboard report entry, releasing that final producer drops its contribution from the live report. The effect stays latched and applies to the next key. Modifier-only report entries, such as a held ordinary modifier or an `MT` hold, also cause this live drop.
+
+For accumulated modifiers, `release_after_hold` starts at the first producer press, while the most recently accepted producer supplies the active profile.
 
 RMK tracks up to eight simultaneously held Sticky modifier producers. A directly pressed Sticky modifier and a combo that outputs one each use a slot, including producers with the same modifier mask. A press above this limit is ignored, as is its later release, so it cannot release any accepted producer. Releasing an accepted producer frees its slot.
 
