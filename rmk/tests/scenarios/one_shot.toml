@@ -351,6 +351,18 @@ expect = [
 # Quick-release mode (quick_release = true): the modifier drops on key PRESS,
 # so each key report is followed by an unmodified one.
 #
+# Rolling into a morse/tap-hold key keeps the modifier applied: the expiry
+# deadline runs alongside the pending tap resolution instead of firing before
+# the tap resolves.
+[[test]]
+name = "osm_quick_release_rolling"
+behavior.one_shot_modifiers = { quick_release = true }
+steps = [
+  { tap = { pos = [0, 0], duration = 10 } },
+  { tap = { pos = [0, 3], duration = 10 } },  # TH(B, C) tapped
+]
+expect = [["LShift", "B"], ["B"], []]
+
 [[test]]
 name = "osm_quick_release_rolling_with_tap_hold"
 behavior.one_shot = { timeout = "100ms" }
