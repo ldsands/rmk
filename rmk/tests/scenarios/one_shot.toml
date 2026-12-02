@@ -95,17 +95,16 @@ expect = [
   [],
 ]
 
-# Releasing OSM while a tap-hold key is physically down does not create a new
-# latch. The later tap therefore has no Sticky modifier.
+# OSM released while the tap-hold key is still down: the tap still carries it.
 [[test]]
-name = "osm_live_release_while_tap_hold_is_down"
+name = "osm_rolling_with_tap_hold"
 steps = [
   { press = [0, 0] },    # Press OSM(LShift)
   { press = [0, 3] },    # Press TH(B, C)
   { release = [0, 0] },  # Release OSM(LShift)
   { release = [0, 3] },  # Release TH(B, C)
 ]
-expect = [["B"], []]
+expect = [["LShift", "B"], []]
 
 # A tap-hold pressed inside the window keeps the OSM even if the deadline passes
 # while it is still unresolved. Regression: the expiry fired during that wait, so
@@ -332,21 +331,21 @@ expect = [
 name = "osm_armed_does_not_stall_mouse_repeats"
 behavior.one_shot = { timeout = "600ms" }
 steps = [
-  { press = [0, 0] },   # OSM(LShift) down
-  { release = [0, 0] }, # OSM(LShift) up and armed before another physical key is held
   { press = [0, 8] },   # Hold MouseWheelUp: initial delta, first repeat due at +100ms
+  { press = [0, 0] },   # OSM(LShift) down
+  { release = [0, 0] }, # OSM(LShift) up and still armed; repeats must continue regardless
   { delay = 280 },      # covers the repeat ticks at +100/+180/+260ms
-  { tap = { pos = [0, 2], duration = 10 } },  # Control: OSM is still armed while the mouse key is held
   { release = [0, 8] },
+  { tap = { pos = [0, 2], duration = 10 } },  # Control: OSM still armed here
 ]
 expect = [
   { mouse = { wheel = 1 } },
   { mouse = { wheel = 1 } },  # repeat while OSM armed
   { mouse = { wheel = 1 } },  # repeat while OSM armed
   { mouse = { wheel = 1 } },  # repeat while OSM armed
+  { mouse = {} },
   ["LShift", "A"],
   [],
-  { mouse = {} },
 ]
 
 # Quick-release mode (quick_release = true): the modifier drops on key PRESS,
@@ -531,3 +530,15 @@ expect = [
   ["A"],
   [],
 ]
+
+# A layer key pressed before OSM must not turn that OSM into a held modifier.
+[[test]]
+name = "osm_tapped_while_momentary_layer_is_held_latches_for_one_key"
+steps = [
+  { press = [3, 0] },
+  { tap = { pos = [0, 0], duration = 10 } }, # Layer 1: OSM(LShift | LCtrl)
+  { tap = { pos = [3, 2], duration = 10 } }, # Transparent A while MO(1) stays down
+  { tap = { pos = [3, 2], duration = 10 } },
+  { release = [3, 0] },
+]
+expect = [["LShift", "LCtrl", "A"], [], ["A"], []]

@@ -31,6 +31,8 @@ enum StickyPhase {
     PressDeadlineInactive,
     /// Every producer is up and the effect is armed.
     Latched,
+    /// A dispatched press used the latch; its release will consume it.
+    AwaitingKeyRelease,
     /// A foreign key was pressed while a producer remained down.
     Held,
     /// The configured key-up release threshold elapsed while a producer remained down.
@@ -167,7 +169,7 @@ impl StickyEntry {
                 .zip(self.policy.release_after_hold.duration())
                 .map(|(deadline, hold_duration)| deadline - hold_duration),
             StickyPhase::PressDeadlineInactive | StickyPhase::HoldQualified => self.timing_marker,
-            StickyPhase::Latched | StickyPhase::Held => None,
+            StickyPhase::Latched | StickyPhase::AwaitingKeyRelease | StickyPhase::Held => None,
         }
         .unwrap_or(pressed_at);
 
@@ -212,7 +214,7 @@ impl StickyEntry {
                 self.timing_marker = None;
                 PhysicalRelease::Released
             }
-            StickyPhase::Latched => PhysicalRelease::Ignored,
+            StickyPhase::Latched | StickyPhase::AwaitingKeyRelease => PhysicalRelease::Ignored,
         }
     }
 
@@ -250,7 +252,7 @@ impl StickyEntry {
     }
 
     fn is_double_tap(&self, source: KeyboardEventSource, policy: StickyKeyPolicy) -> bool {
-        self.phase == StickyPhase::Latched
+        matches!(self.phase, StickyPhase::Latched | StickyPhase::AwaitingKeyRelease)
             && self.source == source
             && policy.release_mode.intersects(StickyKeyReleaseMode::DOUBLE_TAP)
     }
@@ -826,20 +828,21 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
         let mut final_effective = new_effective;
         let mut release_entry = false;
         if !producers_remain {
-            if self.physical_keys_down > 0 {
-                release_entry = true;
-            } else {
-                let entry = self.sticky_key_state.active[index]
-                    .as_mut()
-                    .expect("modifier index must contain an entry");
-                match entry.on_physical_release(None, event_time) {
-                    PhysicalRelease::Latched => {
-                        entry.retain_modifier(&mut self.sticky_key_state.modifier_effect, removed.modifiers);
-                        final_effective = entry.modifiers();
-                    }
-                    PhysicalRelease::Released => release_entry = true,
-                    PhysicalRelease::Ignored => {}
+            let entry = self.sticky_key_state.active[index]
+                .as_mut()
+                .expect("modifier index must contain an entry");
+            match entry.on_physical_release(None, event_time) {
+                PhysicalRelease::Latched => {
+                    entry.retain_modifier(&mut self.sticky_key_state.modifier_effect, removed.modifiers);
+                    // Keep the latch armed, but release its live contribution to an older held key.
+                    final_effective = if self.registered.is_empty() {
+                        entry.modifiers()
+                    } else {
+                        new_effective
+                    };
                 }
+                PhysicalRelease::Released => release_entry = true,
+                PhysicalRelease::Ignored => {}
             }
         }
 
@@ -1026,7 +1029,10 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
                 {
                     entry.mark_foreign_key()
                 }
-                StickyPhase::Latched if entry.trigger_for_key(event.pressed) => {
+                StickyPhase::Latched | StickyPhase::AwaitingKeyRelease
+                    if entry.trigger_for_key(event.pressed)
+                        && (event.pressed || entry.phase == StickyPhase::AwaitingKeyRelease) =>
+                {
                     let entry = self.sticky_key_state.take(index).expect("active entry checked above");
                     match entry.action {
                         Action::Modifier(_) => {
@@ -1040,7 +1046,10 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
                 }
                 // The press already carries the latched effect and the key's release
                 // consumes it, so the timeout must not end it while the key is down.
-                StickyPhase::Latched if event.pressed && entry.trigger_for_key(false) => entry.timing_marker = None,
+                StickyPhase::Latched if event.pressed && entry.trigger_for_key(false) => {
+                    entry.phase = StickyPhase::AwaitingKeyRelease;
+                    entry.timing_marker = None;
+                }
                 _ => {}
             }
         }

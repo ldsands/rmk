@@ -228,10 +228,6 @@ pub struct Keyboard<
 
     sticky_key_state: StickyKeyState,
 
-    /// Number of input keys currently down, counted where events enter
-    /// `process_inner`, so buffered or deferred dispatch does not change it.
-    physical_keys_down: u16,
-
     /// Modifier ownership recorded at the last normal keyboard report.
     last_modifier_report: LastKeyboardModifierReport,
 
@@ -291,7 +287,6 @@ impl<'a, const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP
             keyboard_event_subscriber: KeyboardEvent::subscriber(),
             last_press_time: Instant::now(),
             sticky_key_state: StickyKeyState::default(),
-            physical_keys_down: 0,
             last_modifier_report: LastKeyboardModifierReport::default(),
             #[cfg(feature = "_ble")]
             user_hold: None,
@@ -424,8 +419,6 @@ impl<'a, const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP
     where
         (): StickyKeyDispatch<STICKY_MODIFIER, STICKY_LAYER, STICKY_TAP_KEY>,
     {
-        self.update_physical_key_count(event);
-
         // A User-key hold gesture needs 5s without any key event, so cancel it here.
         #[cfg(feature = "_ble")]
         {
@@ -461,18 +454,6 @@ impl<'a, const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP
             self.process_key_action(key_action, event, event_time).await
         } else if self.process_combo(key_action, event, event_time).await {
             self.process_key_action(key_action, event, event_time).await
-        }
-    }
-
-    fn update_physical_key_count(&mut self, event: KeyboardEvent) {
-        let updated = if event.pressed {
-            self.physical_keys_down.checked_add(1)
-        } else {
-            self.physical_keys_down.checked_sub(1)
-        };
-        match updated {
-            Some(updated) => self.physical_keys_down = updated,
-            None => error!("Physical key count overflow or underflow on {:?}", event),
         }
     }
 

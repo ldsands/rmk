@@ -206,3 +206,17 @@ expect = [
   ["A"],
   [],
 ]
+
+# Releasing the combo drops its live report contribution without discarding its latch.
+[[test]]
+name = "buffered_combo_released_over_older_modifier_stays_armed_for_next_key"
+steps = [
+  { press = [0, 4] },
+  { press = [0, 1] },
+  { press = [0, 2] },
+  { release = [0, 2] },
+  { release = [0, 1] },
+  { release = [0, 4] },
+  { tap = { pos = [0, 3], duration = 10 } },
+]
+expect = [["LShift"], ["LShift", "LAlt"], ["LShift"], [], ["LAlt", "A"], []]

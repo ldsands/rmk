@@ -115,7 +115,7 @@ steps = [
   { release = [0, 1] },
   { tap = { pos = [0, 3], duration = 10 } },
 ]
-expect = [["LAlt", "Tab"], [], ["A"], []]
+expect = [["LAlt", "Tab"], [], ["LShift", "A"], ["A"], []]
 
 # Retained and physically held modifier bits keep the existing shared entry
 # lifecycle. Releasing the final producer while A remains down releases the

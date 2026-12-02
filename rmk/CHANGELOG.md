@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Latch tapped OSM while an older key is held, preserving live modifier release and mouse repeats.
+
 - **BREAKING**: Reject OSM/OSL/SK nested in TH/LT/MT/TD/Morse, with a compile error in TOML or a warning and no action in Vial tap-dance. See [Sticky Key migration](https://rmk.rs/docs/migration/v09_v10#sticky-key-rust-configuration).
 - Add public `ActionEvent::is_sticky` to identify Sticky Key actions.
 
