@@ -440,6 +440,15 @@ impl StickyKeyState {
         Ok(index)
     }
 
+    #[inline(always)]
+    fn take(&mut self, index: usize) -> Option<StickyEntry> {
+        let entry = self.active[index].take()?;
+        if entry.is_modifier() {
+            self.modifier_effect = StickyModifierEffect::default();
+        }
+        Some(entry)
+    }
+
     pub(crate) fn deadline(&self) -> Option<Instant> {
         self.active.iter().flatten().filter_map(StickyEntry::deadline).min()
     }
@@ -821,7 +830,7 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
         }
 
         if release_entry {
-            self.sticky_key_state.active[index] = None;
+            self.sticky_key_state.take(index);
             final_effective = ModifierCombination::new();
         }
         let current_non_sticky = self
@@ -1018,9 +1027,7 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
                     entry.mark_foreign_key()
                 }
                 StickyPhase::Latched if entry.trigger_for_key(event.pressed) => {
-                    let entry = self.sticky_key_state.active[index]
-                        .take()
-                        .expect("active entry checked above");
+                    let entry = self.sticky_key_state.take(index).expect("active entry checked above");
                     match entry.action {
                         Action::Modifier(_) => {
                             update.modifier_consumed = true;
@@ -1074,7 +1081,7 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
 
     /// Remove one entry and release the concrete device effect it owns.
     async fn release_sticky_entry(&mut self, index: usize) {
-        let Some(entry) = self.sticky_key_state.active[index].take() else {
+        let Some(entry) = self.sticky_key_state.take(index) else {
             return;
         };
         match entry.action {
@@ -1567,6 +1574,26 @@ mod tests {
             Instant::now(),
         );
         assert_eq!(state.insert(overflow).unwrap_err().action, overflow.action);
+    }
+
+    #[test]
+    fn removing_modifier_entry_clears_its_producer_effect() {
+        let mut state = StickyKeyState::default();
+        let index = state
+            .insert(modifier_entry(
+                ModifierCombination::LCTRL,
+                direct(0),
+                policy(StickyKeyReleaseMode::OTHER_KEY_RELEASE),
+                Instant::now(),
+            ))
+            .unwrap();
+        assert_eq!(state.modifier_effect.effective(), ModifierCombination::LCTRL);
+
+        state.take(index).unwrap();
+
+        assert_eq!(state.modifier_index(), None);
+        assert_eq!(state.modifier_effect.effective(), ModifierCombination::new());
+        assert!(state.modifier_effect.producers.iter().all(Option::is_none));
     }
 
     #[test]
