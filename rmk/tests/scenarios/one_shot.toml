@@ -542,3 +542,16 @@ steps = [
   { release = [3, 0] },
 ]
 expect = [["LShift", "LCtrl", "A"], [], ["A"], []]
+
+# Ctrl was consumed by the held A; a later Sticky press must start a fresh latch.
+[[test]]
+name = "new_osm_after_consumed_latch_does_not_retain_old_modifier"
+steps = [
+  { tap = { pos = [0, 4], duration = 10 } },
+  { press = [0, 2] },
+  { tap = { pos = [0, 0], duration = 10 } },
+  { release = [0, 2] },
+  { tap = { pos = [0, 2], duration = 10 } },
+  { tap = { pos = [0, 2], duration = 10 } },
+]
+expect = [["LCtrl", "A"], [], ["LShift", "A"], [], ["A"], []]

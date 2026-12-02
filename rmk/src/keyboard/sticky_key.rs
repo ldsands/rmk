@@ -752,11 +752,19 @@ impl<const STICKY_MODIFIER: bool, const STICKY_LAYER: bool, const STICKY_TAP_KEY
     ) -> StickyEffect {
         let producer_source = event.source;
         if event.pressed {
-            let modifier_index = self.sticky_key_state.modifier_index();
+            let mut modifier_index = self.sticky_key_state.modifier_index();
             if modifier_index.is_some_and(|index| {
                 self.sticky_key_state.active[index].is_some_and(|entry| entry.is_double_tap(producer_source, policy))
             }) {
                 return self.release_sticky_entry_effect(modifier_index.expect("modifier checked above"));
+            }
+
+            if let Some(index) = modifier_index
+                && self.sticky_key_state.active[index]
+                    .is_some_and(|entry| entry.phase == StickyPhase::AwaitingKeyRelease)
+            {
+                self.sticky_key_state.take(index);
+                modifier_index = None;
             }
 
             if let Some(index) = modifier_index {
