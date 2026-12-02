@@ -311,10 +311,17 @@ pub(crate) async fn process_vial<'a>(
 
                         let _ = ctx
                             .update_morse(morse_idx, |morse: &mut Morse| {
-                                let _ = morse.put(TAP, tap.to_action());
-                                let _ = morse.put(DOUBLE_TAP, double_tap.to_action());
-                                let _ = morse.put(HOLD, hold.to_action());
-                                let _ = morse.put(HOLD_AFTER_TAP, hold_after_tap.to_action());
+                                for (pattern, action) in [
+                                    (TAP, tap),
+                                    (DOUBLE_TAP, double_tap),
+                                    (HOLD, hold),
+                                    (HOLD_AFTER_TAP, hold_after_tap),
+                                ] {
+                                    if matches!(action, KeyAction::Sticky(..)) {
+                                        warn!("Sticky Key ignored in Vial tap-dance slot");
+                                    }
+                                    let _ = morse.put(pattern, action.to_action());
+                                }
                                 morse.profile.set_hold_timeout_ms(timeout_ms);
                                 morse.profile.set_gap_timeout_ms(timeout_ms);
                             })
